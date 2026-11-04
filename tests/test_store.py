@@ -1,5 +1,6 @@
 """Tests for the vector store. No network, no model downloads."""
 
+import json
 import os
 import sys
 import tempfile
@@ -158,6 +159,56 @@ class VectorStoreTests(unittest.TestCase):
         self.assertEqual(stats["chunk_count"], 2)
         self.assertEqual(stats["avg_chunk_length"], 150.0)
         self.assertEqual(stats["embedding_dimension"], 3)
+
+
+class LoadValidationTests(unittest.TestCase):
+
+    # A damaged index file must fail with the path in the message, not a
+    # KeyError or TypeError from somewhere inside the loader.
+
+    def _write(self, tmp, payload):
+        path = os.path.join(tmp, "index.json")
+        with open(path, "w", encoding="utf-8") as handle:
+            handle.write(payload)
+        return path
+
+    def test_truncated_json_names_the_path(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = self._write(tmp, '{"version": 1, "entries": [')
+            with self.assertRaises(ValueError) as caught:
+                VectorStore.load(path)
+            self.assertIn(path, str(caught.exception))
+
+    def test_json_array_is_rejected(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = self._write(tmp, "[1, 2, 3]")
+            with self.assertRaises(ValueError) as caught:
+                VectorStore.load(path)
+            self.assertIn("list", str(caught.exception))
+
+    def test_non_list_entries_is_rejected(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = self._write(tmp, '{"version": 1, "dim": 2, "entries": {"a": 1}}')
+            with self.assertRaises(ValueError) as caught:
+                VectorStore.load(path)
+            self.assertIn("entries", str(caught.exception))
+
+    def test_entry_missing_a_field_reports_its_position(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            payload = {
+                "version": 1,
+                "dim": 2,
+                "entries": [
+                    {"text": "ok", "source": "a.md", "index": 0, "vector": [1.0, 0.0]},
+                    {"text": "broken", "source": "b.md", "vector": [1.0, 0.0]},
+                ],
+            }
+            path = self._write(tmp, json.dumps(payload))
+            with self.assertRaises(ValueError) as caught:
+                VectorStore.load(path)
+            message = str(caught.exception)
+            self.assertIn("entry 1", message)
+            self.assertIn("index", message)
 
 
 if __name__ == "__main__":

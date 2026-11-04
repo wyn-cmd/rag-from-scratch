@@ -150,10 +150,32 @@ class VectorStore:
     # Reload index from JSON file.
     @classmethod
     def load(cls, path: str) -> "VectorStore":
-        with open(path, encoding="utf-8") as handle:
-            payload = json.load(handle)
+        # An index file can be hand-edited, half written by something else, or
+        # simply not an index at all. Every shape check below exists so the
+        # failure names the path and the entry, instead of surfacing as a bare
+        # KeyError or TypeError from inside the Chunk constructor.
+        try:
+            with open(path, encoding="utf-8") as handle:
+                payload = json.load(handle)
+        except json.JSONDecodeError as exc:
+            raise ValueError(f"{path} is not a readable index: {exc}") from exc
+        if not isinstance(payload, dict):
+            raise ValueError(
+                f"{path} is not an index: expected a JSON object, got {type(payload).__name__}"
+            )
+        entries = payload.get("entries", [])
+        if not isinstance(entries, list):
+            raise ValueError(
+                f"{path} has a malformed index: 'entries' is {type(entries).__name__}, not a list"
+            )
         store = cls(dim=payload.get("dim"))
-        for entry in payload.get("entries", []):
+        required = {"text", "source", "index", "vector"}
+        for position, entry in enumerate(entries):
+            if not isinstance(entry, dict):
+                raise ValueError(f"{path} entry {position} is not a JSON object")
+            missing = sorted(required - set(entry))
+            if missing:
+                raise ValueError(f"{path} entry {position} is missing {', '.join(missing)}")
             chunk = Chunk(
                 text=entry["text"],
                 source=entry["source"],
