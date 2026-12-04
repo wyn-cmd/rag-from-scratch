@@ -39,7 +39,10 @@ class Embedder:
     dim: int
 
     def embed(self, texts: Sequence[str]) -> List[List[float]]:
-        raise NotImplementedError
+        # base class has no real embedder; subclasses provide the vectors
+        raise NotImplementedError(
+            "subclasses must override embed to return vectors for each text"
+        )
 
 
 class HashingEmbedder(Embedder):
