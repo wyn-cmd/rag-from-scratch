@@ -13,7 +13,10 @@ class Generator:
     # Base class documenting the interface.
 
     def generate(self, prompt: str, context: str = "") -> str:
-        raise NotImplementedError
+        # base class has no real generator; subclasses provide the answer
+        raise NotImplementedError(
+            "subclasses must override generate to return an answer for the prompt"
+        )
 
 
 class ExtractiveGenerator(Generator):
